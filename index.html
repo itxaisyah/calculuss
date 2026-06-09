@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Streamlined Integration Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.0/math.js"></script>
+    <style>
+        :root {
+            --bg-main: #0f172a;
+            --bg-sidebar: #1e293b;
+            --accent: #38bdf8;
+            --accent-hover: #7dd3fc;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --error: #f43f5e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            display: flex;
+            height: 100vh;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        /* Control Panel Sidebar */
+        .sidebar {
+            width: 380px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border);
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            box-shadow: 4px 0 25px rgba(0, 0, 0, 0.3);
+            z-index: 10;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.25rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent);
+        }
+
+        input {
+            width: 100%;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            color: var(--text-main);
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        .bounds-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        /* Results Display */
+        .output-panel {
+            background-color: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            margin-top: auto;
+        }
+
+        .output-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .output-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: var(--text-main);
+            font-family: 'Courier New', Courier, monospace;
+            word-break: break-all;
+        }
+
+        .error-message {
+            color: var(--error);
+            font-size: 0.85rem;
+            display: none;
+            line-height: 1.4;
+        }
+
+        .syntax-tip {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            background: rgba(15, 23, 42, 0.4);
+            padding: 0.75rem;
+            border-radius: 6px;
+            border-left: 3px solid var(--border);
+        }
+
+        code {
+            color: var(--accent);
+            font-family: monospace;
+        }
+
+        /* Graphing Canvas Viewport */
+        .viewport {
+            flex-grow: 1;
+            position: relative;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="header">
+            <h1><span>∫</span> Intuitive Integrator</h1>
+            <p>Simpler, visual calculus automation</p>
+        </div>
+        
+        <div class="input-group">
+            <label for="fx">Function f(x)</label>
+            <input type="text" id="fx" value="x^3 - 3x" placeholder="e.g., x^2, sin(x), exp(-x^2)">
+            <div id="error" class="error-message">Invalid mathematical syntax.</div>
+        </div>
+
+        <div class="bounds-container">
+            <div class="input-group">
+                <label for="bound-a">Lower Bound (a)</label>
+                <input type="number" id="bound-a" value="-1" step="any">
+            </div>
+            <div class="input-group">
+                <label for="bound-b">Upper Bound (b)</label>
+                <input type="number" id="bound-b" value="2" step="any">
+            </div>
+        </div>
+
+        <div class="syntax-tip">
+            <strong>Quick Tips:</strong> Use <code>^</code> for powers (<code>x^2</code>), <code>*</code> explicitly for multiplication (<code>2*x</code>), and standard functions like <code>sin(x)</code>, <code>cos(x)</code>, <code>ln(x)</code>, or <code>sqrt(x)</code>.
+        </div>
+
+        <div class="output-panel">
+            <div class="output-label">Definite Integral Value</div>
+            <div id="result" class="output-value">0.00</div>
+        </div>
+    </div>
+
+    <div class="viewport">
+        <canvas id="graph"></canvas>
+    </div>
+
+    <script>
+        const fxInput = document.getElementById('fx');
+        const boundAInput = document.getElementById('bound-a');
+        const boundBInput = document.getElementById('bound-b');
+        const resultDiv = document.getElementById('result');
+        const errorDiv = document.getElementById('error');
+        const canvas = document.getElementById('graph');
+        const ctx = canvas.getContext('2d');
+
+        // Viewport coordinate parameters (will automatically scale based on inputs)
+        let xMin = -5, xMax = 5;
+        let yMin = -5, yMax = 5;
+
+        function initCanvasSize() {
+            canvas.width = canvas.clientWidth * window.devicePixelRatio;
+            canvas.height = canvas.clientHeight * window.devicePixelRatio;
+            update();
+        }
+
+        window.addEventListener('resize', initCanvasSize);
+
+        // Coordinate space map functions
+        function cx(x) {
+            return ((x - xMin) / (xMax - xMin)) * canvas.width;
+        }
+        function cy(y) {
+            return canvas.height - ((y - yMin) / (yMax - yMin)) * canvas.height;
+        }
+
+        // Numerical Definite Integration using Adaptive Simpson's 1/3 Rule
+        function integrate(compiledEquation, a, b, intervals = 2000) {
+            if (intervals % 2 !== 0) intervals++; // Simpson's rule requires an even number of intervals
+            const h = (b - a) / intervals;
+            
+            const evaluateF = (x) => {
+                try {
+                    const res = compiledEquation.evaluate({ x: x });
+                    return isNaN(res) || !isFinite(res) ? 0 : res;
+                } catch (e) {
+                    return 0;
+                }
+            };
+
+            let sum = evaluateF(a) + evaluateF(b);
+            for (let i = 1; i < intervals; i++) {
+                const x = a + i * h;
+                sum += (i % 2 === 0 ? 2 : 4) * evaluateF(x);
+            }
+            return (h / 3) * sum;
+        }
+
+        function update() {
+            errorDiv.style.display = 'none';
+            const rawFormula = fxInput.value;
+            let a = parseFloat(boundAInput.value);
+            let b = parseFloat(boundBInput.value);
+
+            if (isNaN(a)) a = 0;
+            if (isNaN(b)) b = 0;
+
+            let compiled;
+            try {
+                compiled = math.compile(rawFormula);
+                compiled.evaluate({ x: 1 }); // Test execution
+            } catch (err) {
+                errorDiv.style.display = 'block';
+                resultDiv.textContent = '---';
+                return;
+            }
+
+            // 1. Calculate the actual definite integral output
+            const areaCalculated = integrate(compiled, a, b);
+            // Dynamic precision adjustment
+            resultDiv.textContent = Number(areaCalculated.toFixed(6)).toString();
+
+            // 2. Intelligently scale the graph window to focus on bounds cleanly
+            const windowDelta = Math.abs(b - a);
+            const paddingX = Math.max(windowDelta * 0.5, 3);
+            xMin = Math.min(a, b) - paddingX;
+            xMax = Math.max(a, b) + paddingX;
+
+            // Sample points dynamically across the window to determine an appropriate Y view window
+            let samplesY = [0]; // Include zero base line
+            const samplesCount = 150;
+            for (let i = 0; i <= samplesCount; i++) {
+                let targetX = xMin + (i / samplesCount) * (xMax - xMin);
+                try {
+                    let calculatedY = compiled.evaluate({ x: targetX });
+                    if (!isNaN(calculatedY) && isFinite(calculatedY)) {
+                        samplesY.push(calculatedY);
+                    }
+                } catch (e) {}
+            }
+            let minRawY = Math.min(...samplesY);
+            let maxRawY = Math.max(...samplesY);
+            let paddingY = Math.max((maxRawY - minRawY) * 0.25, 2);
+            yMin = minRawY - paddingY;
+            yMax = maxRawY + paddingY;
+
+            // Reset canvas frame
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 3. Draw grid coordinate systems
+            ctx.lineWidth = 1 * window.devicePixelRatio;
+            ctx.strokeStyle = '#1e293b'; // Subtle grid lines
+            
+            let gridSpacing = Math.pow(10, Math.floor(Math.log10(xMax - xMin))) / 2 || 1;
+            ctx.beginPath();
+            for (let x = Math.floor(xMin / gridSpacing) * gridSpacing; x <= xMax; x += gridSpacing) {
+                ctx.moveTo(cx(x), 0); ctx.lineTo(cx(x), canvas.height);
+            }
+            for (let y = Math.floor(yMin / gridSpacing) * gridSpacing; y <= yMax; y += gridSpacing) {
+                ctx.moveTo(0, cy(y)); ctx.lineTo(canvas.width, cy(y));
+            }
+            ctx.stroke();
+
+            // Principal Axes (X & Y Baselines)
+            ctx.lineWidth = 2 * window.devicePixelRatio;
+            ctx.strokeStyle = '#475569';
+            ctx.beginPath();
+            ctx.moveTo(0, cy(0)); ctx.lineTo(canvas.width, cy(0)); // X axis
+            ctx.moveTo(cx(0), 0); ctx.lineTo(cx(0), canvas.height); // Y axis
+            ctx.stroke();
+
+            // 4. Render Shaded Definite Integral Region
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'; // Semi-transparent accent hue
+            ctx.beginPath();
+            ctx.moveTo(cx(a), cy(0));
+
+            const renderSteps = 400;
+            for (let i = 0; i <= renderSteps; i++) {
+                let currentX = a + (i / renderSteps) * (b - a);
+                try {
+                    let currentY = compiled.evaluate({ x: currentX });
+                    if (!isNaN(currentY) && isFinite(currentY)) {
+                        ctx.lineTo(cx(currentX), cy(currentY));
+                    }
+                } catch (e) {}
+            }
+            ctx.lineTo(cx(b), cy(0));
+            ctx.closePath();
+            ctx.fill();
+
+            // 5. Draw Function Curve Graph Track
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3 * window.devicePixelRatio;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+
+            let activeLine = false;
+            const horizontalResolution = canvas.width;
+            for (let pixelX = 0; pixelX < horizontalResolution; pixelX++) {
+                let evaluationX = xMin + (pixelX / horizontalResolution) * (xMax - xMin);
+                try {
+                    let evaluationY = compiled.evaluate({ x: evaluationX });
+                    if (!isNaN(evaluationY) && isFinite(evaluationY)) {
+                        let pixelY = cy(evaluationY);
+                        if (!activeLine) {
+                            ctx.moveTo(pixelX, pixelY);
+                            activeLine = true;
+                        } else {
+                            ctx.lineTo(pixelX, pixelY);
+                        }
+                    } else {
+                        activeLine = false;
+                    }
+                } catch (e) {
+                    activeLine = false;
+                }
+            }
+            ctx.stroke();
+
+            // 6. Draw Boundary Visual Bars (a & b markers)
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 1.5 * window.devicePixelRatio;
+            ctx.setLineDash([6, 6]);
+
+            // Bound A Line
+            ctx.beginPath(); ctx.moveTo(cx(a), 0); ctx.lineTo(cx(a), canvas.height); ctx.stroke();
+            // Bound B Line
+            ctx.beginPath(); ctx.moveTo(cx(b), 0); ctx.lineTo(cx(b), canvas.height); ctx.stroke();
+            ctx.setLineDash([]); // Reset dash array properties
+        }
+
+        // Live Event Listeners for real-time reactivity
+        fxInput.addEventListener('input', update);
+        boundAInput.addEventListener('input', update);
+        boundBInput.addEventListener('input', update);
+
+        // Bootstrap initialization
+        initCanvasSize();
+    </script>
+</body>
+</html>
